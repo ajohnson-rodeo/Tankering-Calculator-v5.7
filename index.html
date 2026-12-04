@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>Tankering Calculator v 5.7.b</title>
+  <title>Tankering Calculator v 5.7.a</title>
   <style>
     :root {
       --bg:#07111f; --card:#101827; --card2:#0b1220; --line:#2c3b52;
@@ -209,7 +209,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>Tankering Calculator v 5.7.b</h1>
+  <h1>Tankering Calculator v 5.7.a</h1>
   <p class="subtitle">Find a way to YES. Don't leave money on the table.</p>
 
   <div class="grid">
@@ -240,9 +240,7 @@
         <label>Tanker landing fuel cap, % of max landing fuel
           <input id="landingCapPct" type="number" value="90" step="1" inputmode="decimal">
         </label>
-        <label>Arrival buffer above target/min fuel, lb
-          <input id="arrivalBuffer" type="number" value="200" step="1" inputmode="decimal">
-        </label>
+
         <label>Default carry penalty, %/flight hour
           <input id="carryPenaltyPctHr" type="number" value="4.3" step="0.1" inputmode="decimal">
         </label>
@@ -296,76 +294,20 @@
       </div>
     </section>
 
-    <section class="card half">
-      <div class="section-title">Actual Savings Validator</div>
-      <div class="inputs">
-        <label>Validate leg
-          <select id="actualLegSelect"></select>
-        </label>
-        <label>Selected leg status
-          <input id="actualLegStatus" type="text" value="—" readonly>
-        </label>
-        <label>Validation input mode
-          <select id="actualValidationMode">
-            <option value="outIn">Block Out + Block In</option>
-            <option value="inUsed">Block In + Fuel Used</option>
-          </select>
-        </label>
-        <label>Block-out fuel, lb
-          <input id="actualOut" type="number" value="7146" step="1" inputmode="decimal">
-        </label>
-        <label>Block-in fuel, lb
-          <input id="actualIn" type="number" value="5500" step="1" inputmode="decimal">
-        </label>
-        <label>Fuel used, lb
-          <input id="actualFuelUsedInput" type="number" value="1646" step="1" inputmode="decimal">
-        </label>
-        <label>Planned landing fuel, lb
-          <input id="actualNTArr" type="number" value="2000" step="1" inputmode="decimal">
-        </label>
-        <label>Planned fuel used, lb
-          <input id="actualNTBurn" type="number" value="1339" step="1" inputmode="decimal">
-        </label>
-        <label>Takeoff time, optional 24hr format
-          <input id="actualTakeoffTime" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="2315">
-        </label>
-        <label>Landing time, optional 24hr format
-          <input id="actualLandingTime" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="0045">
-        </label>
-        <label>Actual flight time, hours
-          <input id="actualETE" type="number" value="1.0" step="0.1" inputmode="decimal">
-        </label>
-        <label>Actual fuel used, lb
-          <input id="actualTankerBurn" type="number" readonly>
-        </label>
-        <label>Actual carry penalty, %/flight hour
-          <input id="actualCarryPenaltyPctHr" type="number" value="0.0" step="0.1" readonly>
-        </label>
-        <label>Applicable price difference, $/gal
-          <input id="actualDiff" type="number" value="0.00" step="0.01" readonly>
-        </label>
-      </div>
-      <div class="row-actions"><button onclick="calculateActual()">Validate Actual</button></div>
-      <p class="note">Post-flight validation has two modes. Use Block Out + Block In, or use Block In + Fuel Used if those values are easier to read from the avionics after landing. The calculator auto-fills the missing value and uses Actual Fuel Used for validation.</p>
+    <section class="card" style="grid-column:1/-1">
+      <div class="section-title">Actual Trip Savings Validator</div>
+      <p class="note">Compare actual fuel purchases and fees against a modeled non-tankering trip. Complete at least two consecutive legs. Enter zero explicitly where no fuel or fees were purchased.</p>
+      <div class="inputs"><label>Fuel on board before first uplift, lb<input id="tripOpening" type="number" min="0" step="any"></label><label>Final fuel inventory value, $/gal<input id="tripTerminalPrice" type="number" min="0" step="any" placeholder="Final airport replacement price"></label></div>
+      <div id="tripActualRows"></div>
+      <div class="row-actions"><button onclick="calculateActual()">Validate Trip Savings</button><button class="secondary" onclick="resetTripActual(); refreshActualLegSelect(); calculateActual()">Clear Actual Data</button></div>
+      <div id="tripActualResult" aria-live="polite" class="note"></div>
     </section>
-
-    <section class="card half">
-      <div class="section-title">Actual Results</div>
-      <div class="kpi">
-        <div class="box"><div class="label">Actual tanker-in fuel</div><div id="actualTankered" class="value">—</div></div>
-        <div class="box"><div class="label">Extra burn from tankering</div><div id="actualExtraBurn" class="value">—</div></div>
-        <div class="box"><div class="label">Actual fuel burn rate</div><div id="actualPPH" class="value">—</div></div>
-        <div class="box"><div class="label">Gross savings <span class="tooltip">ⓘ<span class="tooltiptext">Gross Savings = fuel you avoided buying at the next stop. Does NOT include carry cost.</span></span></div><div id="actualSavings" class="value">—</div></div>
-        <div class="box"><div class="label">Net actual savings <span class="tooltip">ⓘ<span class="tooltiptext">Net Savings = Gross Savings − Carry Cost. This is the actual economic benefit.</span></span></div><div id="actualNet" class="value">—</div></div>
-      </div>
-    </section>
-
     <section class="card">
       <details>
         <summary>Formula notes / assumptions</summary>
         <div class="note" style="margin-top:10px;">
           <p><b>v5.7.a logic:</b> Minimum Required Fuel is treated as required operational fuel. The tool only evaluates fuel carried above Minimum Required Fuel as economic tanker fuel.</p>
-          <p><b>Actual validator:</b> Actual fuel used is either Block-out minus Block-in, or entered directly with Block-in fuel. Extra burn = Actual fuel used − selected leg planned Fuel to Destination. Tankered-in fuel = Block-in fuel − planned landing fuel.</p>
+          <p><b>Actual validator:</b> Trip savings = modeled non-tankering purchases and fees minus actual purchases and fees, plus the value of the difference in ending fuel inventory. Planned burn is an estimate, not a measured counterfactual.</p>
           <p>This is a planning aid only. Verify W&B, landing weight, runway analysis, reserves, MEL/CDL, fuel release, and company SOPs.</p>
         </div>
       </details>
@@ -388,7 +330,7 @@ function money(x){ return (x < 0 ? "-$" : "$") + Math.abs(x).toLocaleString(unde
 function money2(x){ return (x < 0 ? "-$" : "$") + Math.abs(x).toFixed(2); }
 function lbs(x){ return Math.round(x).toLocaleString() + " lb"; }
 
-document.querySelectorAll("#density,#maxFuel,#landingCapPct,#arrivalBuffer,#carryPenaltyPctHr").forEach(el => el.addEventListener("input", calculate));
+document.querySelectorAll("#density,#maxFuel,#landingCapPct,#carryPenaltyPctHr").forEach(el => el.addEventListener("input", calculate));
 document.getElementById("aircraft").addEventListener("change", () => {
   const ac = document.getElementById("aircraft").value;
   const d = aircraftDefaults[ac];
@@ -433,7 +375,7 @@ function syncAdjacentLegFuel(changedId, source){
       nextBurn.value = currentNextFlightFuel.value;
 
       const burn = parseFloat(nextBurn.value) || 0;
-      if(nextStart) nextStart.value = Math.round(burn + 2000);
+      if(nextStart) nextStart.value = Math.round(burn + (parseFloat(document.getElementById("desiredLanding-" + next)?.value) || 2000));
       if(nextMinReq && nextStart) nextMinReq.value = nextStart.value;
     }
   }
@@ -482,6 +424,10 @@ function syncAllAdjacentLegFuelPrices(){
 }
 
 function addLeg(values = {}){
+  const priorIds = legIds();
+  if (values.departure == null && values.route == null && priorIds.length) {
+    values = {...values, departure: document.getElementById("arrival-" + priorIds[priorIds.length-1])?.value || "K"};
+  }
   legCount++;
   const burnDefault = values.burn ?? 1339;
   const startDefault = values.start ?? (burnDefault + 2000);
@@ -504,9 +450,13 @@ function addLeg(values = {}){
     </div>
     <div id="importStatus-${legCount}" class="import-status">No ForeFlight briefing imported for this leg.</div>
     <div class="inputs">
-      <label>Route / note
-        <input id="route-${legCount}" type="text" value="${values.route || "KAAA - KBBB"}" placeholder="KAAA - KBBB" autocomplete="off">
+      <label>Departure airport
+        <input id="departure-${legCount}" type="text" value="${values.departure ?? ((values.route || "K - K").split(/\s*[-–]\s*/)[0] || "K")}" placeholder="K" autocapitalize="characters" autocomplete="off">
       </label>
+      <label>Arrival airport
+        <input id="arrival-${legCount}" type="text" value="${values.arrival ?? ((values.route || "K - K").split(/\s*[-–]\s*/)[1] || "K")}" placeholder="K" autocapitalize="characters" autocomplete="off">
+      </label>
+      <input id="route-${legCount}" type="hidden" value="${values.route || "K - K"}">
       <label>Fuel cost this stop, $/gal
         <input id="priceHere-${legCount}" type="number" value="${values.priceHere ?? 6.09}" step="0.01" inputmode="decimal">
       </label>
@@ -521,11 +471,12 @@ function addLeg(values = {}){
       </label>
       <label>Min purchase to waive fees, gal
         <input id="minBuyGal-${legCount}" type="number" value="${values.minBuyGal ?? 200}" step="1" inputmode="decimal">
+        <span style="display:flex;align-items:center;gap:8px;margin-top:8px"><input id="signature-${legCount}" type="checkbox" ${values.signature ? "checked" : ""} style="width:auto"> Signature</span>
       </label>
       <label>ETE, hours
         <input id="ete-${legCount}" type="number" value="${values.ete ?? 0.5}" step="0.1" inputmode="decimal">
       </label>
-      <label>Fuel to destination, non-tanker, lb
+      <label>Flight Fuel to destination, non-tanker, lb
         <input id="burn-${legCount}" type="number" value="${burnDefault}" step="1" inputmode="decimal">
       </label>
       <label>Start fuel, non-tanker, lb
@@ -533,6 +484,9 @@ function addLeg(values = {}){
       </label>
       <label>Minimum required fuel, lb
         <input id="minReq-${legCount}" type="number" value="${minReqDefault}" step="1" inputmode="decimal">
+      </label>
+      <label>Desired landing fuel, lb
+        <input id="desiredLanding-${legCount}" type="number" value="${values.desiredLanding ?? 2000}" step="1" min="0" inputmode="decimal">
       </label>
       <label>Next-leg required flight fuel, lb
         <input id="nextStart-${legCount}" type="number" value="${values.nextStart ?? startDefault}" step="1" inputmode="decimal">
@@ -549,9 +503,7 @@ function addLeg(values = {}){
       <label>Override carry penalty, %/hr optional
         <input id="penalty-${legCount}" type="number" value="${values.penalty ?? ""}" step="0.1" placeholder="uses default" inputmode="decimal">
       </label>
-      <label>Notes
-        <input id="notes-${legCount}" type="text" value="${values.notes || ""}" placeholder="ramp limits, dispatch notes, etc." autocomplete="off">
-      </label>
+
     </div>
     <div class="mini" id="constraint-${legCount}"></div>
     
@@ -575,7 +527,7 @@ function addLeg(values = {}){
 
   burnInput.addEventListener("input", () => {
     const burn = parseFloat(burnInput.value) || 0;
-    startInput.value = Math.round(burn + 2000);
+    startInput.value = Math.round(burn + (parseFloat(document.getElementById("desiredLanding-" + id).value) || 0));
     minReqInput.value = startInput.value;
     syncAdjacentLegFuel(id, "burn");
     calculate();
@@ -604,6 +556,50 @@ function addLeg(values = {}){
     calculate();
   });
 
+  const departureInput = document.getElementById("departure-" + id);
+  const arrivalInput = document.getElementById("arrival-" + id);
+  const signatureInput = document.getElementById("signature-" + id);
+  const feesInput = document.getElementById("fees-" + id);
+  const desiredInput = document.getElementById("desiredLanding-" + id);
+  const updateRoute = () => {
+    document.getElementById("route-" + id).value =
+      departureInput.value.trim().toUpperCase() + " - " + arrivalInput.value.trim().toUpperCase();
+  };
+  departureInput.addEventListener("input", () => {
+    departureInput.value = departureInput.value.toUpperCase();
+    const ids = legIds(), pos = ids.indexOf(id);
+    if (pos > 0) document.getElementById("arrival-" + ids[pos-1]).value = departureInput.value;
+    updateRoute(); calculate();
+  });
+  arrivalInput.addEventListener("input", () => {
+    arrivalInput.value = arrivalInput.value.toUpperCase();
+    const ids = legIds(), pos = ids.indexOf(id);
+    if (pos >= 0 && pos < ids.length-1) {
+      const nextId = ids[pos+1];
+      document.getElementById("departure-" + nextId).value = arrivalInput.value;
+      document.getElementById("route-" + nextId).value = arrivalInput.value + " - " + document.getElementById("arrival-" + nextId).value;
+    }
+    updateRoute(); calculate();
+  });
+  signatureInput.addEventListener("change", () => {
+    if(signatureInput.checked){
+      feesInput.dataset.previousFees = feesInput.value;
+      feesInput.value = 0;
+      feesInput.readOnly = true;
+    } else {
+      feesInput.readOnly = false;
+      feesInput.value = feesInput.dataset.previousFees ?? 0;
+    }
+    calculate();
+  });
+  if(signatureInput.checked){feesInput.value=0;feesInput.readOnly=true;}
+  desiredInput.addEventListener("input", () => {
+    const target = (parseFloat(burnInput.value)||0) + (parseFloat(desiredInput.value)||0);
+    startInput.value = Math.round(target);
+    minReqInput.value = startInput.value;
+    calculate();
+  });
+  updateRoute();
   Array.from(div.querySelectorAll("input,select")).forEach(el => {
     if(![burnInput,startInput,minReqInput,nextStartInput,priceHereInput,priceNextInput].includes(el)){
       el.addEventListener("input", calculate);
@@ -633,7 +629,11 @@ function addLeg(values = {}){
 
 function getLegValues(id) {
   return {
-    route: document.getElementById("route-" + id)?.value || "KAAA - KBBB",
+    route: document.getElementById("route-" + id)?.value || "K - K",
+    departure: document.getElementById("departure-" + id)?.value || "K",
+    arrival: document.getElementById("arrival-" + id)?.value || "K",
+    desiredLanding: n("desiredLanding-" + id),
+    signature: document.getElementById("signature-" + id)?.checked || false,
     ete: n("ete-" + id),
     burn: n("burn-" + id),
     start: n("start-" + id),
@@ -647,7 +647,6 @@ function getLegValues(id) {
     mlgw: n("mlgw-" + id),
     mtogw: n("mtogw-" + id),
     penalty: document.getElementById("penalty-" + id)?.value || "",
-    notes: document.getElementById("notes-" + id)?.value || "",
     foreflightDocName: document.getElementById("foreflightDocName-" + id)?.textContent || "No file uploaded"
   };
 }
@@ -657,6 +656,7 @@ function getAllLegValues() {
 }
 
 function rebuildLegsFromValues(values) {
+  resetTripActual();
   const legsEl = document.getElementById("legs");
   legsEl.innerHTML = "";
   legCount = 0;
@@ -681,7 +681,9 @@ function insertLegAfter(id) {
   const defaultBurn = next.burn || previous.burn || 1339;
 
   const newLeg = {
-    route: "KAAA - KBBB",
+    route: (previous.arrival || "K") + " - K",
+    departure: previous.arrival || "K",
+    arrival: "K",
     ete: 0.5,
     burn: defaultBurn,
     start: defaultBurn + 2000,
@@ -731,7 +733,8 @@ function calcLeg(id){
     diffField.className = spread > 0 ? "good" : (spread < 0 ? "bad" : "warn");
   }
 
-  const baselineStart = Math.max(0, minReq);
+  const desiredLanding = n("desiredLanding-" + id);
+  const baselineStart = Math.max(0, minReq, burn + desiredLanding);
   const baselineArrival = Math.max(0, baselineStart - burn);
   const maxLandingFuel = Math.max(0, mlgw - zfw);
   const tankerInCap = Math.max(0, maxLandingFuel * capPct);
@@ -853,186 +856,63 @@ function calculate(){
   calculateActual(false);
 }
 
-function getSelectedActualLegId(){
-  const ids = legIds();
-  const select = document.getElementById("actualLegSelect");
-  if(!ids.length) return null;
-  const selected = select ? parseInt(select.value) : NaN;
-  return (!isNaN(selected) && ids.includes(selected)) ? selected : ids[0];
+function resetTripActual(){
+  document.getElementById('tripActualRows').innerHTML='';
+  document.getElementById('tripOpening').value='';
+  document.getElementById('tripTerminalPrice').value='';
+  document.getElementById('tripActualRows').dataset.key='';
+  document.getElementById('tripActualResult').textContent='Actual data cleared.';
 }
-
 function refreshActualLegSelect(){
-  const select = document.getElementById("actualLegSelect");
-  if(!select) return;
-  const ids = legIds();
-  const old = select.value;
-  select.innerHTML = "";
-  ids.forEach((id, idx) => {
-    const r = calcLeg(id);
-    const opt = document.createElement("option");
-    opt.value = String(id);
-    opt.textContent = `LEG ${idx + 1}: ${r.route} — ${r.status === "GO" ? "TANKER" : "NO-GO"}`;
-    select.appendChild(opt);
+  const host=document.getElementById('tripActualRows');
+  const ids=legIds();
+  const key=JSON.stringify(ids.map(id=>[id,getLegValues(id).route]));
+  if(host.dataset.key===key && host.children.length===ids.length)return;
+  host.dataset.key=key; host.innerHTML='';
+  ids.forEach((id,i)=>{
+    const g=getLegValues(id), box=document.createElement('div');
+    box.className='card';
+    const title=document.createElement('h3'); title.textContent=`Leg ${i+1}: ${g.route}`; box.appendChild(title);
+    const grid=document.createElement('div');grid.className='inputs';
+    grid.innerHTML=`<label>Input mode<select id="tvMode-${id}"><option value="out">Block out + block in</option><option value="used">Block in + fuel used</option></select></label>`+
+    [['out','Block-out fuel, lb'],['in','Block-in fuel, lb'],['used','Avionics fuel used, lb'],['gal','Actual uplift, gal'],['price','Actual fuel price, $/gal'],['fee','Actual fees paid at departure, $'],['basefee','Non-tanker fees at departure, $']].map(([k,label])=>`<label>${label}<input id="tv${k}-${id}" type="number" min="0" step="any"></label>`).join('');
+    box.appendChild(grid);host.appendChild(box);
+    document.getElementById('tvprice-'+id).value=g.priceHere;
+    const mode=document.getElementById('tvMode-'+id); const update=()=>{document.getElementById('tvout-'+id).disabled=mode.value==='used';document.getElementById('tvused-'+id).disabled=mode.value==='out';};mode.addEventListener('change',update);update();
   });
-  if(ids.map(String).includes(old)) select.value = old;
-  else if(ids.length) select.value = String(ids[0]);
-  updateActualLegStatus();
 }
-
-function updateActualLegStatus(){
-  const statusInput = document.getElementById("actualLegStatus");
-  const select = document.getElementById("actualLegSelect");
-  const id = getSelectedActualLegId();
-  if(!id || !statusInput || !select) return;
-  const r = calcLeg(id);
-  const idx = legIds().indexOf(id) + 1;
-  statusInput.value = `LEG ${idx}: ${r.status === "GO" ? "TANKER" : "DO NOT TANKER"}`;
-  statusInput.className = r.status === "GO" ? "good" : "bad";
-  select.className = r.status === "GO" ? "good" : "bad";
+function syncActualValidatorFromSelectedLeg(){}
+function tripEconomics(rows, opening, density, terminal){
+  let baseline=opening, actual=opening, bc=0, ac=0; const details=[];
+  for(const r of rows){
+    const buy=Math.max(0,r.target-baseline)/density;
+    baseline+=buy*density-r.burn;
+    const mismatch=r.out-actual-r.gal*density;
+    bc+=buy*r.planPrice+r.basefee; ac+=r.gal*r.price+r.fee;
+    actual=r.in;
+    details.push({buy,mismatch,baseline,actual});
+  }
+  const adjustment=(actual-baseline)/density*terminal;
+  return {bc,ac,baseline,actual,adjustment,net:bc-ac+adjustment,details};
 }
-
-function syncActualDiff(){
-  const id = getSelectedActualLegId();
-  const diff = id ? rawSpread(id) : 0;
-  const field = document.getElementById("actualDiff");
-  if(field){
-    field.value = diff.toFixed(2);
-    field.className = diff > 0 ? "good" : (diff < 0 ? "bad" : "warn");
+function calculateActual(){
+  const result=document.getElementById('tripActualResult');
+  const read=id=>{const v=document.getElementById(id)?.value;return v==null||v.trim()===''?NaN:Number(v);};
+  const valid=v=>Number.isFinite(v)&&v>=0;
+  const opening=read('tripOpening'),terminal=read('tripTerminalPrice'),density=n('density');
+  const rows=[]; let incomplete=false;
+  for(const id of legIds()){
+    const g=getLegValues(id), v=k=>read('tv'+k+'-'+id), mode=document.getElementById('tvMode-'+id)?.value;
+    const inside=v('in'),out=mode==='used'?inside+v('used'):v('out');
+    const r={out,in:inside,gal:v('gal'),price:v('price'),fee:v('fee'),basefee:v('basefee'),target:Math.max(g.minReq,g.burn+g.desiredLanding),burn:g.burn,planPrice:g.priceHere,departure:g.departure,arrival:g.arrival};
+    if(!Object.values(r).slice(0,9).every(valid)||out<inside){incomplete=true;break;} rows.push(r);
   }
+  if(!valid(opening)||!valid(terminal)||!(density>0)||rows.length<2){result.textContent='Enter opening fuel, final inventory price and complete actual data for at least two consecutive legs.';return;}
+  if(rows.some((r,i)=>i>0&&r.departure!==rows[i-1].arrival)){result.textContent='Airport sequence is not continuous. Check leg routes.';return;}
+  const x=tripEconomics(rows,opening,density,terminal);
+  const mismatch=x.details.some(d=>Math.abs(d.mismatch)>100);
+  result.innerHTML=`<div class="kpi"><div class="box"><div class="label">Modeled non-tanker cost</div><div class="value">${money2(x.bc)}</div></div><div class="box"><div class="label">Actual purchases + fees</div><div class="value">${money2(x.ac)}</div></div><div class="box"><div class="label">Ending fuel value adjustment</div><div class="value">${money2(x.adjustment)}</div></div><div class="box"><div class="label">${mismatch?'Unreconciled estimate':'Estimated realized savings'}</div><div class="value ${x.net>=0?'good':'bad'}">${money2(x.net)}</div></div></div><p>${rows.length} completed legs${incomplete?' (partial trip)':''}. Baseline ending fuel: ${lbs(x.baseline)}; actual ending fuel: ${lbs(x.actual)}.</p><p>${mismatch?'Warning: fuel reconciliation differs by more than 100 lb on at least one leg. Check uplift, density and fuel readings. ':''}Baseline uses planned burn and minimum required fuel; weather, routing and other burn differences are not isolated from tankering.</p><table><thead><tr><th>Leg</th><th>Baseline uplift, gal</th><th>Fuel reconciliation, lb</th></tr></thead><tbody>${x.details.map((d,i)=>`<tr><td>${i+1}</td><td>${d.buy.toFixed(1)}</td><td>${d.mismatch.toFixed(0)}</td></tr>`).join('')}</tbody></table>`;
 }
-
-function syncActualValidatorFromSelectedLeg(force = false){
-  const id = getSelectedActualLegId();
-  if(!id) return;
-
-  const burn = n("burn-" + id);
-  const ete = n("ete-" + id);
-
-  const ntBurn = document.getElementById("actualNTBurn");
-  const ntArr = document.getElementById("actualNTArr");
-  const eteEl = document.getElementById("actualETE");
-
-  // Planned fuel used comes from the selected leg's Fuel to Destination.
-  if(ntBurn && (force || ntBurn.dataset.manualOverride !== "true")){
-    ntBurn.value = Math.round(burn);
-    ntBurn.dataset.manualOverride = "false";
-  }
-
-  // Planned landing fuel defaults to 2,000 lb, editable for wx/diverts.
-  if(ntArr && (force || ntArr.dataset.manualOverride !== "true")){
-    ntArr.value = 2000;
-    ntArr.dataset.manualOverride = "false";
-  }
-
-  if(eteEl && (force || eteEl.dataset.manualOverride !== "true")){
-    eteEl.value = ete ? ete.toFixed(1) : "";
-    eteEl.dataset.manualOverride = "false";
-  }
-
-  syncActualDiff();
-  updateActualLegStatus();
-}
-
-
-function normalizeHHMM(value){
-  const digits = String(value || "").replace(/\D/g, "").slice(0,4);
-  if(!digits) return "";
-  return digits.padStart(4,"0");
-}
-function hhmmToMinutes(value){
-  const hhmm = normalizeHHMM(value);
-  if(hhmm.length !== 4) return null;
-  const hh = parseInt(hhmm.slice(0,2),10);
-  const mm = parseInt(hhmm.slice(2,4),10);
-  if(Number.isNaN(hh) || Number.isNaN(mm) || hh > 23 || mm > 59) return null;
-  return hh * 60 + mm;
-}
-function sanitizeHHMMInput(el){
-  if(el) el.value = String(el.value || "").replace(/\D/g, "").slice(0,4);
-}
-function calculateActual(tryTime = true){
-  if(tryTime && typeof calculateActualTimeFromTakeoffLanding === "function") {
-    calculateActualTimeFromTakeoffLanding();
-  }
-
-  const density = n("density");
-  const selectedId = getSelectedActualLegId();
-  const priceHere = selectedId ? n("priceHere-" + selectedId) : 0;
-  const diff = n("actualDiff");
-  const ete = n("actualETE");
-
-  const mode = document.getElementById("actualValidationMode")?.value || "outIn";
-
-  const outEl = document.getElementById("actualOut");
-  const inEl = document.getElementById("actualIn");
-  const usedInputEl = document.getElementById("actualFuelUsedInput");
-
-  let blockOut = parseFloat(outEl?.value) || 0;
-  let blockIn = parseFloat(inEl?.value) || 0;
-  let actualFuelUsed = parseFloat(usedInputEl?.value) || 0;
-
-  if (mode === "outIn") {
-    actualFuelUsed = Math.max(0, blockOut - blockIn);
-    if (usedInputEl) {
-      usedInputEl.value = Math.round(actualFuelUsed);
-      usedInputEl.readOnly = true;
-    }
-    if (outEl) outEl.readOnly = false;
-  } else {
-    blockOut = blockIn + actualFuelUsed;
-    if (outEl) {
-      outEl.value = Math.round(blockOut);
-      outEl.readOnly = true;
-    }
-    if (usedInputEl) usedInputEl.readOnly = false;
-  }
-
-  const plannedLandingFuel = n("actualNTArr");
-  const plannedFuelUsed = n("actualNTBurn");
-
-  const usedField = document.getElementById("actualTankerBurn");
-  if (usedField) usedField.value = Math.round(actualFuelUsed);
-
-  const extraBurn = Math.max(0, actualFuelUsed - plannedFuelUsed);
-  const tankeredIn = Math.max(0, blockIn - plannedLandingFuel);
-
-  const normalStart = plannedFuelUsed + plannedLandingFuel;
-  const tankeredOut = Math.max(0, blockOut - normalStart);
-
-  const carryPenalty = (tankeredOut > 0 && ete > 0)
-    ? (extraBurn / tankeredOut / ete) * 100
-    : 0;
-
-  const penaltyField = document.getElementById("actualCarryPenaltyPctHr");
-  if (penaltyField) penaltyField.value = carryPenalty.toFixed(1);
-
-  const grossSavings = density > 0 ? (tankeredIn / density) * diff : 0;
-  const carryCost = density > 0 ? (extraBurn / density) * priceHere : 0;
-  const net = grossSavings - carryCost;
-
-  const tankeredEl = document.getElementById("actualTankered");
-  const extraBurnEl = document.getElementById("actualExtraBurn");
-  const pphEl = document.getElementById("actualPPH");
-  const savingsEl = document.getElementById("actualSavings");
-  const netEl = document.getElementById("actualNet");
-
-  if (tankeredEl) tankeredEl.textContent = lbs(tankeredIn);
-  if (extraBurnEl) extraBurnEl.textContent = lbs(extraBurn);
-  if (pphEl) pphEl.textContent = ete > 0 ? Math.round(actualFuelUsed / ete).toLocaleString() + " lb/hr" : "—";
-
-  if (savingsEl) {
-    savingsEl.textContent = money(grossSavings);
-    savingsEl.className = "value " + (grossSavings >= 0 ? "good" : "bad");
-  }
-
-  if (netEl) {
-    netEl.textContent = money(net);
-    netEl.className = "value " + (net >= 0 ? "good" : "bad");
-  }
-}
-
-
-
 async function extractPdfText(file){
   if(!window.pdfjsLib) throw new Error("PDF reader did not load. Check internet and reload.");
   pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
@@ -1082,14 +962,24 @@ async function importForeFlightBriefing(id,file){
   try{
     const text=await extractPdfText(file), imported=[], missing=[];
     const airports=parseAirportPair(text);
-    if(airports){setLegField(id,"route",`${airports.departure} - ${airports.destination}`);imported.push("route");}else missing.push("route");
+    if(airports){
+      setLegField(id,"route",`${airports.departure} - ${airports.destination}`);
+      setLegField(id,"departure",airports.departure);
+      setLegField(id,"arrival",airports.destination);
+      const ids=legIds(), pos=ids.indexOf(id);
+      if(pos>=0 && pos<ids.length-1){
+        setLegField(ids[pos+1],"departure",airports.destination);
+        setLegField(ids[pos+1],"route",airports.destination+" - "+document.getElementById("arrival-"+ids[pos+1]).value);
+      }
+      imported.push("route");
+    }else missing.push("route");
     const ete=parseETEHours(text);
     if(ete!==null){setLegField(id,"ete",ete);imported.push("ETE");}else missing.push("ETE");
     const flightFuel=parseNumberAfterLabel(text,[/\bFlight Fuel\s+([\d,]+)\s*lbs?\b/i]);
     if(flightFuel!==null){
       setLegField(id,"burn",flightFuel);
-      setLegField(id,"start",flightFuel+2000);
-      setLegField(id,"minReq",flightFuel+2000);
+      setLegField(id,"start",flightFuel+(parseFloat(document.getElementById("desiredLanding-"+id)?.value)||2000));
+      setLegField(id,"minReq",flightFuel+(parseFloat(document.getElementById("desiredLanding-"+id)?.value)||2000));
       if(typeof syncAdjacentLegFuel==="function")syncAdjacentLegFuel(id,"burn");
       imported.push("flight fuel");
     }else missing.push("flight fuel");
@@ -1126,11 +1016,14 @@ function buildInputDataPayload() {
       density: document.getElementById("density")?.value || "",
       maxFuel: document.getElementById("maxFuel")?.value || "",
       landingCapPct: document.getElementById("landingCapPct")?.value || "",
-      arrivalBuffer: document.getElementById("arrivalBuffer")?.value || "",
       carryPenaltyPctHr: document.getElementById("carryPenaltyPctHr")?.value || ""
     },
     legs: ids.map(id => ({
-      route: document.getElementById("route-" + id)?.value || "KAAA - KBBB",
+      route: document.getElementById("route-" + id)?.value || "K - K",
+    departure: document.getElementById("departure-" + id)?.value || "K",
+    arrival: document.getElementById("arrival-" + id)?.value || "K",
+    desiredLanding: n("desiredLanding-" + id),
+    signature: document.getElementById("signature-" + id)?.checked || false,
       ete: document.getElementById("ete-" + id)?.value || "",
       burn: document.getElementById("burn-" + id)?.value || "",
       start: document.getElementById("start-" + id)?.value || "",
@@ -1144,12 +1037,16 @@ function buildInputDataPayload() {
       mlgw: document.getElementById("mlgw-" + id)?.value || "",
       mtogw: document.getElementById("mtogw-" + id)?.value || "",
       penalty: document.getElementById("penalty-" + id)?.value || "",
-      notes: document.getElementById("notes-" + id)?.value || ""
+      departure: document.getElementById("departure-" + id)?.value || "",
+      arrival: document.getElementById("arrival-" + id)?.value || "",
+      desiredLanding: document.getElementById("desiredLanding-" + id)?.value || "2000",
+      signature: document.getElementById("signature-" + id)?.checked || false
     }))
   };
 }
 
 function applyInputDataPayload(payload) {
+  resetTripActual();
   if (!payload || payload.format !== "TANKERING_INPUT_DATA_V1" || !Array.isArray(payload.legs)) {
     throw new Error("This PDF does not contain compatible Tankering Calculator input data.");
   }
@@ -1168,9 +1065,6 @@ function applyInputDataPayload(payload) {
   if (document.getElementById("landingCapPct") && g.landingCapPct !== undefined) {
     document.getElementById("landingCapPct").value = g.landingCapPct;
   }
-  if (document.getElementById("arrivalBuffer") && g.arrivalBuffer !== undefined) {
-    document.getElementById("arrivalBuffer").value = g.arrivalBuffer;
-  }
   if (document.getElementById("carryPenaltyPctHr") && g.carryPenaltyPctHr !== undefined) {
     document.getElementById("carryPenaltyPctHr").value = g.carryPenaltyPctHr;
   }
@@ -1180,7 +1074,7 @@ function applyInputDataPayload(payload) {
 
   payload.legs.forEach(leg => {
     addLeg({
-      route: leg.route || "KAAA - KBBB",
+      route: leg.route || "K - K",
       ete: leg.ete,
       burn: leg.burn,
       start: leg.start,
@@ -1194,7 +1088,10 @@ function applyInputDataPayload(payload) {
       mlgw: leg.mlgw,
       mtogw: leg.mtogw,
       penalty: leg.penalty,
-      notes: leg.notes || ""
+      departure: leg.departure,
+      arrival: leg.arrival,
+      desiredLanding: leg.desiredLanding ?? 2000,
+      signature: leg.signature || false
     });
   });
 
@@ -1305,7 +1202,10 @@ function exportTripInputReport() {
       <td>${escapeHtml(v("mlgw"))}</td>
       <td>${escapeHtml(v("mtogw"))}</td>
       <td>${escapeHtml(v("penalty"))}</td>
-      <td>${escapeHtml(v("notes"))}</td>
+      <td>${escapeHtml(v("departure"))}</td>
+      <td>${escapeHtml(v("arrival"))}</td>
+      <td>${escapeHtml(v("desiredLanding"))}</td>
+      <td>${document.getElementById("signature-"+id)?.checked ? "Yes" : "No"}</td>
     </tr>`;
   }).join("");
 
@@ -1326,7 +1226,6 @@ function exportTripInputReport() {
         <tr><th>Fuel density</th><td>${escapeHtml(document.getElementById("density")?.value||"")} lb/gal</td></tr>
         <tr><th>Maximum usable fuel</th><td>${escapeHtml(document.getElementById("maxFuel")?.value||"")} lb</td></tr>
         <tr><th>Landing fuel cap</th><td>${escapeHtml(document.getElementById("landingCapPct")?.value||"")}%</td></tr>
-        <tr><th>Arrival buffer</th><td>${escapeHtml(document.getElementById("arrivalBuffer")?.value||"")} lb</td></tr>
         <tr><th>Default carry penalty</th><td>${escapeHtml(document.getElementById("carryPenaltyPctHr")?.value||"")}%/hr</td></tr>
       </tbody></table>
     </div>
@@ -1339,7 +1238,7 @@ function exportTripInputReport() {
             <th>Leg</th><th>Route</th><th>ETE hr</th><th>Fuel to Dest lb</th>
             <th>Start Fuel lb</th><th>Min Req lb</th><th>Next Leg Flight Fuel lb</th>
             <th>Price Here</th><th>Price Next</th><th>Fees Waived</th><th>Min Buy gal</th>
-            <th>ZFW</th><th>MLGW</th><th>MTOGW</th><th>Penalty %/hr</th><th>Notes</th>
+            <th>ZFW</th><th>MLGW</th><th>MTOGW</th><th>Penalty %/hr</th><th>Departure</th><th>Arrival</th><th>Desired Landing lb</th><th>Signature</th>
           </tr>
         </thead>
         <tbody>${rows}</tbody>
@@ -1355,52 +1254,23 @@ function exportTripInputReport() {
 window.addEventListener("afterprint",()=>{const report=document.getElementById("printReport");if(report){report.style.display="none";report.innerHTML="";}});
 
 function loadDemo(){
+  resetTripActual();
   document.getElementById("legs").innerHTML = "";
   legCount = 0;
   document.getElementById("aircraft").value = "CE-750";
   document.getElementById("density").value = 6.7;
   document.getElementById("maxFuel").value = 13031;
   document.getElementById("landingCapPct").value = 90;
-  document.getElementById("arrivalBuffer").value = 200;
   document.getElementById("carryPenaltyPctHr").value = 4.3;
 
-  addLeg({route:"KAAA - KBBB", ete:1.4, burn:3200, start:5200, minReq:5200, priceHere:5.65, priceNext:7.20, fees:300, minBuyGal:200, zfw:22400, mlgw:31800, mtogw:36100});
-  addLeg({route:"KAAA - KBBB", ete:0.7, burn:1800, start:3800, minReq:3800, priceHere:7.20, priceNext:6.95, fees:250, minBuyGal:150, zfw:22400, mlgw:31800, mtogw:36100});
-  addLeg({route:"KAAA - KBBB", ete:4.0, burn:7000, start:9000, minReq:9000, priceHere:6.95, priceNext:8.25, fees:0, minBuyGal:0, zfw:22400, mlgw:31800, mtogw:36100});
+  addLeg({route:"K - K", ete:1.4, burn:3200, start:5200, minReq:5200, priceHere:5.65, priceNext:7.20, fees:300, minBuyGal:200, zfw:22400, mlgw:31800, mtogw:36100});
+  addLeg({route:"K - K", ete:0.7, burn:1800, start:3800, minReq:3800, priceHere:7.20, priceNext:6.95, fees:250, minBuyGal:150, zfw:22400, mlgw:31800, mtogw:36100});
+  addLeg({route:"K - K", ete:4.0, burn:7000, start:9000, minReq:9000, priceHere:6.95, priceNext:8.25, fees:0, minBuyGal:0, zfw:22400, mlgw:31800, mtogw:36100});
 
   refreshActualLegSelect();
   syncActualValidatorFromSelectedLeg(true);
   calculateActual(false);
 }
-
-document.getElementById("actualLegSelect").addEventListener("change", () => {
-  ["actualNTBurn","actualNTArr","actualETE"].forEach(id => {
-    const el = document.getElementById(id);
-    if(el) el.dataset.manualOverride = "false";
-  });
-  syncActualValidatorFromSelectedLeg(true);
-  calculateActual(false);
-});
-["actualOut","actualIn","actualFuelUsedInput"].forEach(id => {
-  const el = document.getElementById(id);
-  if (el) el.addEventListener("input", () => calculateActual());
-});
-const actualValidationModeEl = document.getElementById("actualValidationMode");
-if (actualValidationModeEl) actualValidationModeEl.addEventListener("change", () => calculateActual());
-["actualNTBurn","actualNTArr","actualETE"].forEach(id => {
-  document.getElementById(id).addEventListener("input", () => {
-    document.getElementById(id).dataset.manualOverride = "true";
-    calculateActual(false);
-  });
-});
-["actualTakeoffTime","actualLandingTime"].forEach(id => {
-  const el = document.getElementById(id);
-  el.addEventListener("input", () => {
-    sanitizeHHMMInput(el);
-    calculateActualTimeFromTakeoffLanding();
-    calculateActual(false);
-  });
-});
 
 document.querySelectorAll(".tooltip").forEach(el => {
   el.addEventListener("click", function(){
