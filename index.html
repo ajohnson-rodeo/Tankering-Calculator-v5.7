@@ -207,6 +207,20 @@
 
 
 .validation-charts{margin-top:14px}.validation-bar{margin:10px 0}.validation-bar-label{display:flex;justify-content:space-between;gap:12px;font-size:.9rem}.validation-track{height:14px;background:#374151;border-radius:999px;overflow:hidden;margin-top:5px}.validation-track>div{height:100%;border-radius:999px}.validation-leg{padding:12px 0;border-bottom:1px solid var(--line)}
+
+@media screen {
+  #printReport.inAppReport {position:fixed;inset:0;z-index:99999;overflow:auto;background:#101827;padding:16px;box-sizing:border-box;-webkit-overflow-scrolling:touch;}
+  body.reportOpen {overflow:hidden;}
+  .reportControls {position:sticky;top:0;z-index:2;}
+  .reportControls button,.reportControls a {display:inline-block;margin:6px;padding:12px;}
+}
+.reportPreview {background:white;color:black;padding:18px;}
+.reportPreview pre {white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.4 monospace;}
+@media print {
+  .reportControls {display:none!important;}
+  #printReport.inAppReport {position:static!important;overflow:visible!important;}
+  .reportPreview {padding:0;}
+}
 </style>
 </head>
 <body>
@@ -1216,12 +1230,24 @@ function showPrintReport(html) {
   const blob=makeReportPdf(lines), name=html.includes('TANKERING_DATA_V1:')?'Tankering-Input-Data.pdf':'Tankering-Per-Leg-Report.pdf';
   if(reportUrl)URL.revokeObjectURL(reportUrl);reportUrl=URL.createObjectURL(blob);
   report.innerHTML='';report.style.display='block';
-  const panel=document.createElement('div');panel.className='card';panel.innerHTML='<h2>PDF ready</h2><p>Save the PDF to Files or share it. No print dialog is required.</p>';
-  const link=document.createElement('a');link.href=reportUrl;link.download=name;link.textContent='Download PDF';link.className='secondary';panel.append(link);
-  const open=document.createElement('a');open.href=reportUrl;open.target='_blank';open.rel='noopener';open.textContent='Open PDF';open.style.margin='16px';panel.append(open);
-  const file=new File([blob],name,{type:'application/pdf'});
-  if(navigator.canShare && navigator.canShare({files:[file]})){const share=document.createElement('button');share.textContent='Share / Save to Files';share.onclick=async()=>{try{await navigator.share({files:[file]});}catch(e){if(e.name!=='AbortError')alert('Use Download PDF or Open PDF instead.');}};panel.append(share);}
-  const close=document.createElement('button');close.textContent='Close';close.onclick=()=>{report.style.display='none';};panel.append(close);report.append(panel);report.scrollIntoView({block:'start'});
+  report.classList.add('inAppReport');
+  const panel=document.createElement('div');panel.className='card reportControls no-print';
+  panel.innerHTML='<h2>PDF report</h2><p>Print directly or use the iPad share sheet to select Print or Save to Files.</p>';
+  const status=document.createElement('p');status.setAttribute('role','status');panel.append(status);
+  const button=(label,action)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=action;panel.append(b);return b;};
+  const file=typeof File==='function'?new File([blob],name,{type:'application/pdf'}):null;
+  const share=async()=>{try{if(!file||!navigator.share)throw new Error('File sharing is unavailable in this app.');await navigator.share({files:[file]});status.textContent='Share sheet closed.';}catch(e){status.textContent=e.name==='AbortError'?'Share cancelled.':('Sharing unavailable: '+e.message+' Try Print Report.');}};
+  button('Share / Print PDF',share);
+  button('Print Report',()=>{try{window.print();status.textContent='Print requested. If no dialog appeared, this app may not support web printing.';}catch(e){status.textContent='Printing unavailable: '+e.message;}});
+  const link=document.createElement('a');link.href=reportUrl;link.download=name;link.textContent='Save PDF';link.className='secondary';panel.append(link);
+  button('Close Report',()=>{report.style.display='none';report.classList.remove('inAppReport');document.body.classList.remove('reportOpen');});
+  report.append(panel);
+  const preview=document.createElement('div');preview.className='reportPreview';
+  const pre=document.createElement('pre');pre.textContent=lines.join('\n');preview.append(pre);report.append(preview);
+  document.body.classList.add('reportOpen');report.scrollTop=0;
+  // Invoke native file sharing while the original export tap is still active.
+  try{if(file&&navigator.share&&(!navigator.canShare||navigator.canShare({files:[file]})))share();else status.textContent='Native file sharing is not available. Try Print Report or Save PDF.';}catch(e){status.textContent='Native sharing unavailable. Try Print Report.';}
+
 }
 function exportPerLegReport() {
   calculate();
