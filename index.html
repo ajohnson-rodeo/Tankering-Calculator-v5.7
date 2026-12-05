@@ -205,6 +205,8 @@
   }
 }
 
+
+.validation-charts{margin-top:14px}.validation-bar{margin:10px 0}.validation-bar-label{display:flex;justify-content:space-between;gap:12px;font-size:.9rem}.validation-track{height:14px;background:#374151;border-radius:999px;overflow:hidden;margin-top:5px}.validation-track>div{height:100%;border-radius:999px}.validation-leg{padding:12px 0;border-bottom:1px solid var(--line)}
 </style>
 </head>
 <body>
@@ -898,7 +900,20 @@ function tripEconomics(rows, opening, density){
     actual=r.in;
     details.push({buy,mismatch,baseline,actual,basefee,fee});
   }
-  return {bc,ac,baseline,actual,net:bc-ac,details};
+  const adjustment=(actual-baseline)/density*rows[rows.length-1].destinationPrice;
+  return {bc,ac,baseline,actual,cash:bc-ac,adjustment,net:bc-ac+adjustment,details};
+}
+function validationCharts(rows,x,incomplete){
+  const plans=rows.map(r=>calcLeg(r.id));
+  const projected=plans.reduce((a,p)=>a+p.best.net,0);
+  const scale=Math.max(1,Math.abs(projected),Math.abs(x.net));
+  const bar=(label,value,max,color,format)=>`<div class="validation-bar"><div class="validation-bar-label"><span>${label}</span><b>${format(value)}</b></div><div class="validation-track"><div style="width:${Math.min(100,Math.abs(value)/max*100)}%;background:${color}"></div></div></div>`;
+  const gray='#64748b',blue='#3b82f6',green='#16a34a',orange='#d97706',red='#dc2626';
+  const burns=rows.map((r,i)=>({route:plans[i].route,planned:r.burn,projected:r.burn+plans[i].best.carryBurn,actual:r.out-r.in}));
+  const maxBurn=Math.max(1,...burns.flatMap(b=>[b.planned,b.projected,b.actual]));
+  const renderBurn=(b,max)=>bar('Planned non-tanker burn',b.planned,max,gray,lbs)+bar('Projected tanker-plan burn',b.projected,max,blue,lbs)+bar('Actual burn',b.actual,max,b.actual<=b.projected?green:orange,lbs)+`<div class="mini">${lbs(Math.abs(b.actual-b.projected))} ${b.actual<=b.projected?'below':'above'} original projection</div>`;
+  const total=burns.reduce((a,b)=>({planned:a.planned+b.planned,projected:a.projected+b.projected,actual:a.actual+b.actual}),{planned:0,projected:0,actual:0});
+  return `<div class="card validation-charts"><h3>Projected vs. actual adjusted savings</h3>${bar('Projected savings',projected,scale,gray,money2)}${bar('Actual adjusted savings',x.net,scale,x.net<0?red:green,money2)}<p class="mini">${projected>0?(100*x.net/projected).toFixed(1)+'% of projection achieved. ':''}Variance: ${money2(x.net-projected)}. ${incomplete?'Partial trip. ':''}Original projection and adjusted trip economics use different assumptions; comparison is indicative.</p></div><div class="card validation-charts"><h3>Planned vs. actual fuel burn</h3>${burns.map((b,i)=>`<div class="validation-leg"><b>Leg ${i+1}: ${escapeHtml(b.route)}</b>${renderBurn(b,maxBurn)}</div>`).join('')}<div class="validation-leg"><b>Total completed trip fuel burn</b>${renderBurn(total,Math.max(1,total.planned,total.projected,total.actual))}</div><p class="mini">Original tanker projection uses recommended fuel load, not actual load. Differences may reflect weight, ATC, weather, routing, taxi and crew technique.</p></div>`;
 }
 function calculateActual(){
   const result=document.getElementById('tripActualResult');
@@ -909,14 +924,14 @@ function calculateActual(){
   for(const id of legIds()){
     const g=getLegValues(id), v=k=>read('tv'+k+'-'+id), mode=document.getElementById('tvMode-'+id)?.value;
     const inside=v('in'),out=mode==='used'?inside+v('used'):v('out');
-    const r={out,in:inside,gal:document.getElementById('tvUplift-'+id)?.checked?v('gal'):0,price:v('price'),fee:v('fee'),waivable:g.signature?0:g.fees,threshold:g.minBuyGal,target:Math.max(g.minReq,g.burn+g.desiredLanding),burn:g.burn,planPrice:g.priceHere,departure:g.departure,arrival:g.arrival};
-    if(![r.out,r.in,r.gal,r.price,r.waivable,r.threshold,r.target,r.burn,r.planPrice].every(valid)||(!Number.isNaN(r.fee)&&!valid(r.fee))||out<inside){incomplete=true;break;} rows.push(r);
+    const r={id,out,in:inside,gal:document.getElementById('tvUplift-'+id)?.checked?v('gal'):0,price:v('price'),fee:v('fee'),waivable:g.signature?0:g.fees,threshold:g.minBuyGal,target:Math.max(g.minReq,g.burn+g.desiredLanding),burn:g.burn,planPrice:g.priceHere,destinationPrice:g.priceNext,departure:g.departure,arrival:g.arrival};
+    if(![r.out,r.in,r.gal,r.price,r.waivable,r.threshold,r.target,r.burn,r.planPrice,r.destinationPrice].every(valid)||(!Number.isNaN(r.fee)&&!valid(r.fee))||out<inside){incomplete=true;break;} rows.push(r);
   }
   if(!valid(opening)||!(density>0)||rows.length<2){result.textContent='Enter opening fuel and complete actual data for at least two consecutive legs.';return;}
   if(rows.some((r,i)=>i>0&&r.departure!==rows[i-1].arrival)){result.textContent='Airport sequence is not continuous. Check leg routes.';return;}
   const x=tripEconomics(rows,opening,density);
   const mismatch=x.details.some(d=>Math.abs(d.mismatch)>100);
-  result.innerHTML=`<div class="kpi"><div class="box"><div class="label">Modeled non-tanker cost</div><div class="value">${money2(x.bc)}</div></div><div class="box"><div class="label">Actual purchases + fees</div><div class="value">${money2(x.ac)}</div></div><div class="box"><div class="label">${mismatch?'Unreconciled estimate':'Estimated cash savings'}</div><div class="value ${x.net>=0?'good':'bad'}">${money2(x.net)}</div></div></div><p>${rows.length} completed legs${incomplete?' (partial trip)':''}. Baseline ending fuel: ${lbs(x.baseline)}; actual ending fuel: ${lbs(x.actual)}.</p><p>${mismatch?'Warning: fuel reconciliation differs by more than 100 lb on at least one leg. Check uplift, density and fuel readings. ':''}Ending fuel differences are not monetized; cash savings may differ from economic savings. Baseline uses planned burn and minimum required fuel; weather, routing and other burn differences are not isolated from tankering.</p><table><thead><tr><th>Leg</th><th>Baseline uplift, gal</th><th>Estimated non-tanker fees</th><th>Actual fees (estimated or entered)</th><th>Fuel reconciliation, lb</th></tr></thead><tbody>${x.details.map((d,i)=>`<tr><td>${i+1}</td><td>${d.buy.toFixed(1)}</td><td>${money2(d.basefee)}</td><td>${money2(d.fee)}</td><td>${d.mismatch.toFixed(0)}</td></tr>`).join('')}</tbody></table>`;
+  result.innerHTML=`<div class="kpi"><div class="box"><div class="label">Modeled non-tanker cost</div><div class="value">${money2(x.bc)}</div></div><div class="box"><div class="label">Actual purchases + fees</div><div class="value">${money2(x.ac)}</div></div><div class="box"><div class="label">${mismatch?'Unreconciled estimate':'Adjusted net savings'}</div><div class="value ${x.net>=0?'good':'bad'}">${money2(x.net)}</div></div></div><p>${rows.length} completed legs${incomplete?' (partial trip)':''}. Baseline ending fuel: ${lbs(x.baseline)}; actual ending fuel: ${lbs(x.actual)}.</p><p>${mismatch?'Warning: fuel reconciliation differs by more than 100 lb on at least one leg. Check uplift, density and fuel readings. ':''}Cash savings: ${money2(x.cash)}. Ending fuel adjustment: ${money2(x.adjustment)} at ${money2(rows[rows.length-1].destinationPrice)}/gal (planned final destination price). Adjusted savings assume remaining fuel offsets a future purchase; not realized cash savings. Baseline uses planned burn and minimum required fuel; weather, routing and other burn differences are not isolated from tankering.</p><table><thead><tr><th>Leg</th><th>Baseline uplift, gal</th><th>Estimated non-tanker fees</th><th>Actual fees (estimated or entered)</th><th>Fuel reconciliation, lb</th></tr></thead><tbody>${x.details.map((d,i)=>`<tr><td>${i+1}</td><td>${d.buy.toFixed(1)}</td><td>${money2(d.basefee)}</td><td>${money2(d.fee)}</td><td>${d.mismatch.toFixed(0)}</td></tr>`).join('')}</tbody></table>${validationCharts(rows,x,incomplete)}`;
 }
 async function extractPdfText(file){
   if(!window.pdfjsLib) throw new Error("PDF reader did not load. Check internet and reload.");
@@ -1167,7 +1182,14 @@ function showPrintReport(html) {
   if(!report){alert("Print report container not found.");return;}
   report.innerHTML=html;
   report.style.display="block";
-  setTimeout(()=>window.print(),150);
+  const controls=document.createElement("div");
+  controls.className="no-print";
+  controls.innerHTML='<button type="button">Print / Save as PDF</button> <button type="button">Close report</button><p>If the print dialog does not open, use Safari Share → Print or open this calculator in Safari.</p>';
+  controls.children[0].onclick=()=>window.print();
+  controls.children[1].onclick=()=>{report.style.display="none";report.innerHTML="";};
+  report.prepend(controls);
+  report.scrollIntoView({block:"start"});
+  window.print();
 }
 function exportPerLegReport() {
   calculate();
@@ -1256,7 +1278,7 @@ function exportTripInputReport() {
   `);
 }
 
-window.addEventListener("afterprint",()=>{const report=document.getElementById("printReport");if(report){report.style.display="none";report.innerHTML="";}});
+
 
 function loadDemo(){
   resetTripActual();
