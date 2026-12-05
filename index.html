@@ -1177,19 +1177,51 @@ function escapeHtml(value) {
 function reportTimestamp() {
   return new Date().toLocaleString([], {year:"numeric",month:"short",day:"2-digit",hour:"2-digit",minute:"2-digit"});
 }
+// Generate a real PDF locally, without the browser print dialog or a CDN.
+function makeReportPdf(lines){
+  const ascii=s=>String(s).replace(/[–—−]/g,'-').replace(/→/g,'->').replace(/[^\x20-\x7e]/g,' ');
+  const esc=s=>ascii(s).replace(/([\\()])/g,'\\$1');
+  const objects=['','<< /Type /Catalog /Pages 2 0 R >>','','<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>'];
+  const pages=[];
+  for(let i=0;i<lines.length;i+=48){
+    const page=objects.length, stream=page+1; pages.push(page+' 0 R');
+    const body='BT /F1 10 Tf 13 TL 42 750 Td\n'+lines.slice(i,i+48).map((line,j)=>(j?'T* ':'')+'('+esc(line)+') Tj').join('\n')+'\nET';
+    objects.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents '+stream+' 0 R >>','<< /Length '+body.length+' >>\nstream\n'+body+'\nendstream');
+  }
+  objects[2]='<< /Type /Pages /Kids ['+pages.join(' ')+'] /Count '+pages.length+' >>';
+  let pdf='%PDF-1.4\n', offsets=[0];
+  for(let i=1;i<objects.length;i++){offsets.push(pdf.length);pdf+=i+' 0 obj\n'+objects[i]+'\nendobj\n';}
+  const xref=pdf.length;pdf+='xref\n0 '+objects.length+'\n0000000000 65535 f \n'+offsets.slice(1).map(x=>String(x).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size '+objects.length+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n';
+  return new Blob([pdf],{type:'application/pdf'});
+}
+let reportUrl;
 function showPrintReport(html) {
-  const report=document.getElementById("printReport");
-  if(!report){alert("Print report container not found.");return;}
-  report.innerHTML=html;
-  report.style.display="block";
-  const controls=document.createElement("div");
-  controls.className="no-print";
-  controls.innerHTML='<button type="button">Print / Save as PDF</button> <button type="button">Close report</button><p>If the print dialog does not open, use Safari Share → Print or open this calculator in Safari.</p>';
-  controls.children[0].onclick=()=>window.print();
-  controls.children[1].onclick=()=>{report.style.display="none";report.innerHTML="";};
-  report.prepend(controls);
-  report.scrollIntoView({block:"start"});
-  window.print();
+  const report=document.getElementById('printReport');
+  const parsed=new DOMParser().parseFromString(html,'text/html');
+  const lines=[];
+  const wrap=t=>{t=t.trim().replace(/\s+/g,' ');while(t.length>84){let k=t.lastIndexOf(' ',84);if(k<1)k=84;lines.push(t.slice(0,k));t=t.slice(k).trimStart();}if(t)lines.push(t);};
+  const visit=node=>{
+    if(node.nodeType===3){wrap(node.textContent);return;}
+    if(node.nodeType!==1)return;
+    const t=node.textContent.trim();
+    if(t.startsWith('TANKERING_DATA_V1:')){lines.push('','Machine-readable backup (retain these pages):');for(let i=0;i<t.length;i+=80)lines.push(t.slice(i,i+80));return;}
+    if(node.tagName==='TABLE'){
+      const headers=Array.from(node.querySelectorAll('thead th'),x=>x.textContent.trim());
+      for(const row of node.querySelectorAll('tbody tr')){Array.from(row.cells).forEach((cell,i)=>wrap((headers[i]?headers[i]+': ':'')+cell.textContent));lines.push('');}return;
+    }
+    if(['H2','P'].includes(node.tagName)||node.classList.contains('section-title')||node.classList.contains('note')||node.classList.contains('box')||node.classList.contains('recommendation')){wrap(t);lines.push('');return;}
+    for(const child of node.childNodes)visit(child);
+  };
+  for(const child of parsed.body.children)visit(child);
+  const blob=makeReportPdf(lines), name=html.includes('TANKERING_DATA_V1:')?'Tankering-Input-Data.pdf':'Tankering-Per-Leg-Report.pdf';
+  if(reportUrl)URL.revokeObjectURL(reportUrl);reportUrl=URL.createObjectURL(blob);
+  report.innerHTML='';report.style.display='block';
+  const panel=document.createElement('div');panel.className='card';panel.innerHTML='<h2>PDF ready</h2><p>Save the PDF to Files or share it. No print dialog is required.</p>';
+  const link=document.createElement('a');link.href=reportUrl;link.download=name;link.textContent='Download PDF';link.className='secondary';panel.append(link);
+  const open=document.createElement('a');open.href=reportUrl;open.target='_blank';open.rel='noopener';open.textContent='Open PDF';open.style.margin='16px';panel.append(open);
+  const file=new File([blob],name,{type:'application/pdf'});
+  if(navigator.canShare && navigator.canShare({files:[file]})){const share=document.createElement('button');share.textContent='Share / Save to Files';share.onclick=async()=>{try{await navigator.share({files:[file]});}catch(e){if(e.name!=='AbortError')alert('Use Download PDF or Open PDF instead.');}};panel.append(share);}
+  const close=document.createElement('button');close.textContent='Close';close.onclick=()=>{report.style.display='none';};panel.append(close);report.append(panel);report.scrollIntoView({block:'start'});
 }
 function exportPerLegReport() {
   calculate();
