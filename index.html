@@ -221,6 +221,14 @@
   #printReport.inAppReport {position:static!important;overflow:visible!important;}
   .reportPreview {padding:0;}
 }
+
+.tableReport .card,.tableReport .box,.tableReport .recommendation{background:#fff;color:#172333;border:1px solid #cbd5e1;box-shadow:none;}
+.tableReport .label,.tableReport .note,.tableReport .mini{color:#475569;}
+.tableReport .good{color:#08743e}.tableReport .bad{color:#b42318}.tableReport .warn{color:#9a6700}
+.tableReport table{width:100%;border-collapse:collapse;font-size:11px;min-width:0;table-layout:fixed;}
+.tableReport th,.tableReport td{padding:7px 4px;white-space:normal;overflow-wrap:anywhere;border-bottom:1px solid #cbd5e1;vertical-align:top;}
+.tableReport th{background:#e2e8f0;color:#172333}.tableReport th:first-child{width:23%}.tableReport .mini{font-size:10px;line-height:1.4;margin-top:5px;}
+@media print{body.reportOpen:has(.tableReport) #printReport{display:block!important;} .tableReport .card{break-inside:auto!important;} .tableReport thead{display:table-header-group;} }
 </style>
 </head>
 <body>
@@ -1208,6 +1216,28 @@ function makeReportPdf(lines){
   const xref=pdf.length;pdf+='xref\n0 '+objects.length+'\n0000000000 65535 f \n'+offsets.slice(1).map(x=>String(x).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size '+objects.length+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n';
   return new Blob([pdf],{type:'application/pdf'});
 }
+// Landscape table PDF; uses the same calculated report rows as the screen.
+function makePerLegTablePdf(doc){
+  const ascii=s=>String(s).replace(/[–—−]/g,'-').replace(/[^\x20-\x7e]/g,' ');
+  const esc=s=>ascii(s).replace(/([\\()])/g,'\\$1');
+  const wrap=(s,w,size)=>{const max=Math.max(1,Math.floor(w/(size*.55)));let out=[];for(let line of ascii(s).split('\n')){while(line.length>max){let k=line.lastIndexOf(' ',max);if(k<1)k=max;out.push(line.slice(0,k));line=line.slice(k).trimStart();}out.push(line);}return out;};
+  const objects=['','<< /Type /Catalog /Pages 2 0 R >>','','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>'];
+  const pages=[];let ops=[],y=0;
+  const text=(x,y,t,size=10,bold=false,color='0.12 0.17 0.23')=>ops.push(`${color} rg BT /${bold?'F2':'F1'} ${size} Tf 1 0 0 1 ${x} ${y} Tm (${esc(t)}) Tj ET`);
+  const rect=(x,y,w,h,c)=>ops.push(`${c} rg ${x} ${y} ${w} ${h} re f`);
+  const widths=[168,52,57,81,91,91,67,61,64];
+  const table=doc.querySelector('table');
+  const headers=Array.from(table.querySelectorAll('thead th'),c=>c.textContent.trim());
+  const finish=()=>{text(30,22,'Planning aid only - verify release fuel, aircraft limits, runway performance and SOPs.',9);text(720,22,'Page '+(pages.length+1),9);const body=ops.join('\n')+'\n';const n=objects.length;pages.push(n+' 0 R');objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 792 612] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${n+1} 0 R >>`,`<< /Length ${body.length} >>\nstream\n${body}endstream`);};
+  const start=()=>{ops=[];y=574;text(30,y,'Tankering Calculator v5.7.a | Per-Leg Report',19,true);y-=20;text(30,y,doc.querySelector('.note').textContent,9);y-=22;};
+  const head=()=>{rect(30,y-42,732,42,'0.12 0.21 0.32');let x=30;headers.forEach((h,i)=>{wrap(h,widths[i]-12,9).forEach((l,j)=>text(x+6,y-13-j*10,l,9,true,'1 1 1'));x+=widths[i];});y-=42;};
+  start();const rec=doc.querySelector('.recommendation');wrap(rec.innerText||rec.textContent,720,11).forEach(l=>{text(30,y,l,11,true);y-=14;});y-=8;
+  const boxes=Array.from(doc.querySelectorAll('.kpi .box'));boxes.forEach((b,i)=>{let x=30+i*183;rect(x,y-76,177,76,'0.93 0.95 0.97');wrap(b.querySelector('.label').textContent,165,9).forEach((l,j)=>text(x+7,y-13-j*11,l,9));const v=b.querySelector('.value');const vals=v.children.length?Array.from(v.children,c=>c.textContent):[v.textContent];vals.slice(0,3).forEach((l,j)=>text(x+7,y-39-j*12,l,10,true));});y-=91;
+  // All plan decisions are repeated in the table, including on long trips.
+  head();Array.from(table.querySelectorAll('tbody tr')).forEach((r,i)=>{const cells=Array.from(r.cells);const route=cells[0].childNodes[0].textContent.trim();const reason=cells[0].querySelector('.mini')?.textContent||'';const lines=cells.map((c,j)=>j===0?[route,...wrap(reason,widths[0]-12,9)]:wrap(c.textContent.trim(),widths[j]-12,9));const h=Math.max(38,...lines.map(a=>a.length*11+14));if(y-h<48){finish();start();head();}rect(30,y-h,732,h,i%2?'0.95 0.97 0.98':'1 1 1');let x=30;lines.forEach((a,j)=>{const color=cells[j].querySelector('.good')||cells[j].classList.contains('good')?'0.04 0.40 0.22':cells[j].querySelector('.bad')||cells[j].classList.contains('bad')?'0.65 0.12 0.12':'0.12 0.17 0.23';a.forEach((l,k)=>text(x+6,y-14-k*11,l,9,j===1||(j===0&&k===0),color));x+=widths[j];});y-=h;ops.push(`0.78 0.82 0.86 RG 0.5 w 30 ${y} m 762 ${y} l S`);});finish();
+  objects[2]='<< /Type /Pages /Kids ['+pages.join(' ')+'] /Count '+pages.length+' >>';let pdf='%PDF-1.4\n',offsets=[0];for(let i=1;i<objects.length;i++){offsets.push(pdf.length);pdf+=i+' 0 obj\n'+objects[i]+'\nendobj\n';}const xref=pdf.length;pdf+='xref\n0 '+objects.length+'\n0000000000 65535 f \n'+offsets.slice(1).map(x=>String(x).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size '+objects.length+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n';return new Blob([pdf],{type:'application/pdf'});
+}
+
 let reportUrl;
 function showPrintReport(html) {
   const report=document.getElementById('printReport');
@@ -1227,7 +1257,8 @@ function showPrintReport(html) {
     for(const child of node.childNodes)visit(child);
   };
   for(const child of parsed.body.children)visit(child);
-  const blob=makeReportPdf(lines), name=html.includes('TANKERING_DATA_V1:')?'Tankering-Input-Data.pdf':'Tankering-Per-Leg-Report.pdf';
+  const isBackup=html.includes('TANKERING_DATA_V1:');
+  const blob=isBackup?makeReportPdf(lines):makePerLegTablePdf(parsed), name=isBackup?'Tankering-Input-Data.pdf':'Tankering-Per-Leg-Report.pdf';
   if(reportUrl)URL.revokeObjectURL(reportUrl);reportUrl=URL.createObjectURL(blob);
   report.innerHTML='';report.style.display='block';
   report.classList.add('inAppReport');
@@ -1243,7 +1274,7 @@ function showPrintReport(html) {
   button('Close Report',()=>{report.style.display='none';report.classList.remove('inAppReport');document.body.classList.remove('reportOpen');});
   report.append(panel);
   const preview=document.createElement('div');preview.className='reportPreview';
-  const pre=document.createElement('pre');pre.textContent=lines.join('\n');preview.append(pre);report.append(preview);
+  if(isBackup){const pre=document.createElement('pre');pre.textContent=lines.join('\n');preview.append(pre);}else{preview.classList.add('tableReport');preview.innerHTML=html;}report.append(preview);
   document.body.classList.add('reportOpen');report.scrollTop=0;
   // Invoke native file sharing while the original export tap is still active.
   try{if(file&&navigator.share&&(!navigator.canShare||navigator.canShare({files:[file]})))share();else status.textContent='Native file sharing is not available. Try Print Report or Save PDF.';}catch(e){status.textContent='Native sharing unavailable. Try Print Report.';}
