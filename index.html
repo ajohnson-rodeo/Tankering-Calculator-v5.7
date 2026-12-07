@@ -234,7 +234,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>Tankering Calculator <small style="font-size:12px">Table PDF R2</small></h1>
+  <h1>Tankering Calculator</h1>
   <p class="subtitle">Find a way to YES. Don't leave money on the table.</p>
 
   <div class="grid">
@@ -523,7 +523,7 @@ function addLeg(values = {}){
         <input id="mlgw-${legCount}" type="number" value="${values.mlgw ?? 31800}" step="1" inputmode="decimal">
       </label>
       <label>Max takeoff gross weight, lb
-        <input id="mtogw-${legCount}" type="number" value="${values.mtogw ?? 36100}" step="1" inputmode="decimal">
+        <input id="mtogw-${legCount}" type="number" value="${values.mtogw ?? (priorIds.length ? document.getElementById("mtogw-" + priorIds[0]).value : 36100)}" step="1" inputmode="decimal">
       </label>
       <label>Override carry penalty, %/hr optional
         <input id="penalty-${legCount}" type="number" value="${values.penalty ?? ""}" step="0.1" placeholder="uses default" inputmode="decimal">
@@ -578,6 +578,25 @@ function addLeg(values = {}){
 
   priceHereInput.addEventListener("input", () => {
     syncAdjacentLegFuelPrices(id, "priceHere");
+    calculate();
+  });
+
+  const mtogwInput = document.getElementById("mtogw-" + id);
+  mtogwInput.addEventListener("focus", () => {
+    mtogwInput.dataset.previousWeight = mtogwInput.value;
+  });
+  mtogwInput.addEventListener("change", () => {
+    const ids = legIds();
+    const previous = mtogwInput.dataset.previousWeight;
+    if (ids[0] === id && mtogwInput.value !== "" && Number(mtogwInput.value) > 0) {
+      ids.slice(1).forEach(nextId => {
+        const field = document.getElementById("mtogw-" + nextId);
+        if (previous !== undefined && field.value !== "" && Number(field.value) === Number(previous)) {
+          field.value = mtogwInput.value;
+        }
+      });
+    }
+    mtogwInput.dataset.previousWeight = mtogwInput.value;
     calculate();
   });
 
@@ -720,7 +739,7 @@ function insertLegAfter(id) {
     priceNext: next.priceHere || previous.priceNext || 7.29,
     zfw: previous.zfw || 22322,
     mlgw: previous.mlgw || 31800,
-    mtogw: previous.mtogw || 36100,
+    mtogw: values[0]?.mtogw ?? 36100,
     penalty: previous.penalty || "",
     notes: "Inserted leg"
   };
