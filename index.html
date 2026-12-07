@@ -1249,7 +1249,7 @@ function makePerLegTablePdf(doc){
   const table=doc.querySelector('table');
   const headers=Array.from(table.querySelectorAll('thead th'),c=>c.textContent.trim());
   const finish=()=>{text(30,22,'Planning aid only - verify release fuel, aircraft limits, runway performance and SOPs.',9);text(720,22,'Page '+(pages.length+1),9);const body=ops.join('\n')+'\n';const n=objects.length;pages.push(n+' 0 R');objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 792 612] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${n+1} 0 R >>`,`<< /Length ${body.length} >>\nstream\n${body}endstream`);};
-  const start=()=>{ops=[];y=574;text(30,y,'Tankering Calculator v5.7.a | Preflight Table R2',19,true);y-=20;text(30,y,doc.querySelector('.note').textContent,9);y-=22;};
+  const start=()=>{ops=[];y=574;text(30,y,'Tankering Preflight Plan',19,true);y-=20;text(30,y,doc.querySelector('.note').textContent,9);y-=22;};
   const head=()=>{rect(30,y-42,732,42,'0.12 0.21 0.32');let x=30;headers.forEach((h,i)=>{wrap(h,widths[i]-12,9).forEach((l,j)=>text(x+6,y-13-j*10,l,9,true,'1 1 1'));x+=widths[i];});y-=42;};
   start();const rec=doc.querySelector('.recommendation');wrap(rec.innerText||rec.textContent,720,11).forEach(l=>{text(30,y,l,11,true);y-=14;});y-=8;
   const boxes=Array.from(doc.querySelectorAll('.kpi .box'));boxes.forEach((b,i)=>{let x=30+i*183;rect(x,y-76,177,76,'0.93 0.95 0.97');wrap(b.querySelector('.label').textContent,165,9).forEach((l,j)=>text(x+7,y-13-j*11,l,9));const v=b.querySelector('.value');const vals=v.children.length?Array.from(v.children,c=>c.textContent):[v.textContent];vals.slice(0,3).forEach((l,j)=>text(x+7,y-39-j*12,l,10,true,l.includes('DO NOT TANKER')?'0.65 0.12 0.12':l.includes('TANKER')?'0.04 0.40 0.22':'0.12 0.17 0.23'));if(vals.length>3)text(x+7,y-72,'See all legs in table',8);});y-=91;
@@ -1278,7 +1278,7 @@ function showPrintReport(html, reportType) {
   };
   for(const child of parsed.body.children)visit(child);
   const isBackup=reportType === 'backup';
-  const blob=isBackup?makeReportPdf(lines):makePerLegTablePdf(parsed), name=isBackup?'Tankering-Input-Data.pdf':'Tankering-Preflight-Table-R2.pdf';
+  const blob=isBackup?makeReportPdf(lines):makePerLegTablePdf(parsed), name=isBackup?'Tankering-Input-Data.pdf':'Tankering-Preflight-Plan.pdf';
   if(reportUrl)URL.revokeObjectURL(reportUrl);reportUrl=URL.createObjectURL(blob);
   report.innerHTML='';report.style.display='block';
   report.classList.add('inAppReport');
@@ -1309,7 +1309,7 @@ function exportPerLegReport() {
   const bestCarryCost=document.getElementById("bestCarryCost")?.innerHTML||"—";
   const outputRows=document.getElementById("outputRows")?.innerHTML||"";
   showPrintReport(`
-    <div class="card"><h2 style="margin:0 0 4px;">Tankering Calculator v 5.7.a — Per-Leg Report</h2><div class="note">Generated: ${escapeHtml(reportTimestamp())}</div><div class="recommendation" style="margin-top:10px;">${recommendation}</div></div>
+    <div class="card"><h2 style="margin:0 0 4px;">Tankering Preflight Plan</h2><div class="note">Generated: ${escapeHtml(reportTimestamp())}</div><div class="recommendation" style="margin-top:10px;">${recommendation}</div></div>
     <div class="card"><div class="section-title">Trip Summary</div><div class="kpi">
       <div class="box"><div class="label">Projected best net savings</div><div class="value">${bestSavings}</div></div>
       <div class="box"><div class="label">Recommended plan</div><div class="value plan-list">${bestOption}</div></div>
