@@ -326,6 +326,7 @@
       <div id="tripActualRows"></div>
       <div class="row-actions"><button onclick="calculateActual()">Validate Trip Savings</button><button class="secondary" onclick="resetTripActual(); refreshActualLegSelect(); calculateActual()">Clear Actual Data</button></div>
       <div id="tripActualResult" aria-live="polite" class="note"></div>
+      <div id="carryValidationResult" aria-live="polite" class="note"></div>
     </section>
     <section class="card">
       <details>
@@ -905,6 +906,7 @@ function resetTripActual(){
   document.getElementById('tripOpening').value='';
   document.getElementById('tripActualRows').dataset.key='';
   document.getElementById('tripActualResult').textContent='Actual data cleared.';
+  document.getElementById('carryValidationResult').innerHTML='';
 }
 function refreshActualLegSelect(){
   const host=document.getElementById('tripActualRows');
@@ -919,7 +921,7 @@ function refreshActualLegSelect(){
     const grid=document.createElement('div');grid.className='inputs';
     grid.innerHTML=`<label>Input mode<select id="tvMode-${id}"><option value="out">Block out + block in</option><option value="used">Block in + fuel used</option></select></label>`+
     `<label style="display:flex;align-items:center;gap:8px"><input style="width:auto" type="checkbox" id="tvUplift-${id}"> Fuel uplift this leg</label>`+
-    [['out','Block-out fuel, lb'],['in','Block-in fuel, lb'],['used','Avionics fuel used, lb'],['gal','Actual uplift, gal'],['price','Actual fuel price, $/gal'],['fee','Fees paid, $ (optional override)']].map(([k,label])=>`<label>${label}<input id="tv${k}-${id}" type="number" min="0" step="any"></label>`).join('');
+    [['out','Block-out fuel, lb'],['in','Block-in fuel, lb'],['used','Avionics fuel used, lb'],['hours','Actual flight time, hours (for carry penalty)'],['gal','Actual uplift, gal'],['price','Actual fuel price, $/gal'],['fee','Fees paid, $ (optional override)']].map(([k,label])=>`<label>${label}<input id="tv${k}-${id}" type="number" min="0" step="any"></label>`).join('');
     box.appendChild(grid);host.appendChild(box);
     document.getElementById('tvprice-'+id).value=g.priceHere;
     const check=document.getElementById('tvUplift-'+id), gal=document.getElementById('tvgal-'+id);
@@ -957,9 +959,28 @@ function validationCharts(rows,x,incomplete){
   const total=burns.reduce((a,b)=>({planned:a.planned+b.planned,projected:a.projected+b.projected,actual:a.actual+b.actual}),{planned:0,projected:0,actual:0});
   return `<div class="card validation-charts"><h3>Projected vs. actual adjusted savings</h3>${bar('Projected savings',projected,scale,gray,money2)}${bar('Actual adjusted savings',x.net,scale,x.net<0?red:green,money2)}<p class="mini">${projected>0?(100*x.net/projected).toFixed(1)+'% of projection achieved. ':''}Variance: ${money2(x.net-projected)}. ${incomplete?'Partial trip. ':''}Original projection and adjusted trip economics use different assumptions; comparison is indicative.</p></div><div class="card validation-charts"><h3>Planned vs. actual fuel burn</h3>${burns.map((b,i)=>`<div class="validation-leg"><b>Leg ${i+1}: ${escapeHtml(b.route)}</b>${renderBurn(b,maxBurn)}</div>`).join('')}<div class="validation-leg"><b>Total completed trip fuel burn</b>${renderBurn(total,Math.max(1,total.planned,total.projected,total.actual))}</div><p class="mini">Original tanker projection uses recommended fuel load, not actual load. Differences may reflect weight, ATC, weather, routing, taxi and crew technique.</p></div>`;
 }
+function observedCarry(out, inside, baselineStart, baselineBurn, hours){
+  if(![out,inside,baselineStart,baselineBurn].every(v=>Number.isFinite(v)&&v>=0)||out<inside||baselineStart<=0||baselineBurn<=0)return null;
+  const extra=out-baselineStart, burn=out-inside, variance=burn-baselineBurn;
+  return {extra,burn,variance,rate:extra>0&&Number.isFinite(hours)&&hours>0?100*variance/(extra*hours):null};
+}
+function renderCarryValidation(read){
+  const host=document.getElementById('carryValidationResult');
+  const entries=legIds().map((id,i)=>{
+    const g=getLegValues(id), v=k=>read('tv'+k+'-'+id), inside=v('in'), mode=document.getElementById('tvMode-'+id)?.value;
+    const used=v('used'), out=mode==='used'?(used>=0?inside+used:NaN):v('out'), hours=v('hours');
+    const baselineStart=Math.max(g.minReq,g.burn+g.desiredLanding);
+    const obs=observedCarry(out,inside,baselineStart,g.burn,hours);
+    const override=parseFloat(document.getElementById('penalty-'+id)?.value), assumed=Number.isFinite(override)?override:n('carryPenaltyPctHr');
+    return {i,route:g.route,obs,hours,assumed,baselineStart,baselineBurn:g.burn,out,inside};
+  });
+  const signed=v=>(v>0?'+':'')+v.toFixed(2)+'%/hr';
+  host.innerHTML=`<div class="card validation-charts"><h3>Observed carry penalty — flight data</h3><p class="mini">Available independently for each leg, even before trip savings can be calculated. Enter actual flight time in decimal hours (e.g. 2.5 = 2 hr 30 min). Use comparable planned and actual burn boundaries.</p><div style="overflow-x:auto"><table><thead><tr><th>Leg</th><th>Actual flight time</th><th>Extra departure fuel</th><th>Planned / actual burn</th><th>Burn variance</th><th>Planning penalty</th><th>Observed effective penalty</th></tr></thead><tbody>${entries.map(e=>{const o=e.obs;return `<tr><td>${e.i+1}: ${escapeHtml(e.route)}</td><td>${e.hours>0?e.hours.toFixed(2)+' hr':'—'}</td><td>${o?lbs(o.extra):'—'}</td><td>${lbs(e.baselineBurn)} / ${o?lbs(o.burn):'—'}</td><td>${o?(o.variance>0?'+':'')+lbs(o.variance):'—'}</td><td>${e.assumed.toFixed(2)}%/hr</td><td><b>${!o?'Awaiting fuel data':o.extra<=0?'N/A — no extra fuel':o.rate===null?'Enter actual time':signed(o.rate)}</b>${o&&o.extra>0&&o.extra<500?'<div class="mini">Small load: noisy estimate</div>':''}</td></tr>`;}).join('')}</tbody></table></div><p class="mini">Observed penalty = (actual burn − planned non-tanker burn) ÷ (actual departure fuel above baseline × actual flight hours) × 100. Negative values are retained, not treated as negative physical carry cost. Weather, routing, altitude, taxi/APU and baseline error can affect results. Small extra loads amplify error. This does not change the planning penalty.</p></div>`;
+}
 function calculateActual(){
   const result=document.getElementById('tripActualResult');
   const read=id=>{const v=document.getElementById(id)?.value;return v==null||v.trim()===''?NaN:Number(v);};
+  renderCarryValidation(read);
   const valid=v=>Number.isFinite(v)&&v>=0;
   const opening=read('tripOpening'),density=n('density');
   const rows=[]; let incomplete=false;
@@ -1283,18 +1304,18 @@ function showPrintReport(html, reportType) {
   report.innerHTML='';report.style.display='block';
   report.classList.add('inAppReport');
   const panel=document.createElement('div');panel.className='card reportControls no-print';
-  panel.innerHTML='<h2>PDF report</h2><p>Print directly or use the iPad share sheet to select Print or Save to Files.</p>';
+  panel.innerHTML='<h2>'+ (isBackup?'PDF report':'Tankering Preflight Plan') +'</h2><p>Print directly or use the iPad share sheet to select Print or Save to Files.</p>';
   const status=document.createElement('p');status.setAttribute('role','status');panel.append(status);
   const button=(label,action)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=action;panel.append(b);return b;};
   const file=typeof File==='function'?new File([blob],name,{type:'application/pdf'}):null;
   const share=async()=>{try{if(!file||!navigator.share)throw new Error('File sharing is unavailable in this app.');await navigator.share({files:[file]});status.textContent='Share sheet closed.';}catch(e){status.textContent=e.name==='AbortError'?'Share cancelled.':('Sharing unavailable: '+e.message+' Try Print Report.');}};
   button('Share / Print PDF',share);
-  button(isBackup?'Print Report':'Print Table PDF',()=>{if(!isBackup && file && navigator.share && (!navigator.canShare || navigator.canShare({files:[file]}))){share();return;}try{window.print();status.textContent='Print requested. If no dialog appeared, this app may not support web printing.';}catch(e){status.textContent='Printing unavailable: '+e.message;}});
+  button(isBackup?'Print Report':'Print Preflight Plan',()=>{if(!isBackup && file && navigator.share && (!navigator.canShare || navigator.canShare({files:[file]}))){share();return;}try{window.print();status.textContent='Print requested. If no dialog appeared, this app may not support web printing.';}catch(e){status.textContent='Printing unavailable: '+e.message;}});
   const link=document.createElement('a');link.href=reportUrl;link.download=name;link.textContent='Save PDF';link.className='secondary';panel.append(link);
   button('Close Report',()=>{report.style.display='none';report.classList.remove('inAppReport');document.body.classList.remove('reportOpen');});
   report.append(panel);
   const preview=document.createElement('div');preview.className='reportPreview';
-  if(isBackup){const pre=document.createElement('pre');pre.textContent=lines.join('\n');preview.append(pre);}else{preview.classList.add('tableReport');preview.innerHTML=html;}report.append(preview);
+  if(isBackup){const pre=document.createElement('pre');pre.textContent=lines.join('\n');preview.append(pre);}else{preview.classList.add('tableReport');preview.innerHTML=html;const heading=preview.querySelector('h2');if(heading)heading.textContent='Tankering Preflight Plan';}report.append(preview);
   document.body.classList.add('reportOpen');report.scrollTop=0;
   // Invoke native file sharing while the original export tap is still active.
   try{if(file&&navigator.share&&(!navigator.canShare||navigator.canShare({files:[file]})))share();else status.textContent='Native file sharing is not available. Try Print Report or Save PDF.';}catch(e){status.textContent='Native sharing unavailable. Try Print Report.';}
